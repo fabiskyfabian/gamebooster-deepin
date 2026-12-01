@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+import subprocess
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+CTL = "/usr/lib/gameboost/gameboostctl"
+
+class GameBoost(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="GameBoost for Deepin")
+        self.set_border_width(20)
+        self.set_default_size(430, 270)
+        self.set_resizable(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(box)
+        title = Gtk.Label()
+        title.set_markup('<span size="xx-large" weight="bold">GameBoost</span>')
+        box.pack_start(title, False, False, 0)
+        desc = Gtk.Label(label="Profil performa gaming yang bisa dikembalikan kapan saja.")
+        box.pack_start(desc, False, False, 0)
+        self.status = Gtk.Label()
+        box.pack_start(self.status, False, False, 8)
+        row = Gtk.Box(spacing=10)
+        box.pack_start(row, False, False, 0)
+        on = Gtk.Button(label="Aktifkan Gaming Mode")
+        on.connect("clicked", self.run_cmd, "start")
+        row.pack_start(on, True, True, 0)
+        off = Gtk.Button(label="Pulihkan")
+        off.connect("clicked", self.run_cmd, "stop")
+        row.pack_start(off, True, True, 0)
+        note = Gtk.Label(label="Yang diubah: CPU governor dan power profile jika didukung.\nAplikasi tidak membunuh proses atau mematikan layanan sistem.\nJalankan game seperti biasa setelah mode aktif.")
+        note.set_line_wrap(True)
+        box.pack_start(note, False, False, 8)
+        self.refresh()
+        GLib.timeout_add_seconds(3, self.refresh)
+        self.connect("destroy", Gtk.main_quit)
+
+    def refresh(self):
+        try:
+            status = subprocess.check_output([CTL, "status"], text=True).strip()
+            self.status.set_markup("<b>Status: {}</b>".format("AKTIF" if status == "active" else "NONAKTIF"))
+        except Exception:
+            self.status.set_text("Status tidak dapat dibaca")
+        return True
+
+    def run_cmd(self, button, action):
+        try:
+            result = subprocess.run(["pkexec", CTL, action], text=True, capture_output=True)
+            message = (result.stdout or result.stderr or "Selesai").strip()
+            dialog = Gtk.MessageDialog(
+                transient_for=self, flags=0,
+                message_type=Gtk.MessageType.INFO if result.returncode == 0 else Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK, text=message
+            )
+            dialog.run()
+            dialog.destroy()
+        except Exception as error:
+            dialog = Gtk.MessageDialog(
+                transient_for=self, flags=0, message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK, text=str(error)
+            )
+            dialog.run()
+            dialog.destroy()
+        self.refresh()
+
+window = GameBoost()
+window.show_all()
+Gtk.main()
